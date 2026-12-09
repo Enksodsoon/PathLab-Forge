@@ -29,9 +29,9 @@ export function BatchReports({ batches, onReport, onRetry, onCancel, onExport, o
     if (id) void onReport(id).then((value) => { if (!stopped) setReport(value) }).catch((failure: unknown) => { if (!stopped) setError(String(failure)) })
     return () => { stopped = true }
   }, [id, onReport])
-  async function run(action: () => Promise<unknown>) {
+  async function run(action?: () => Promise<unknown>) {
     setBusy(true); setError('')
-    try { await action(); setReport(await onReport(id)) }
+    try { if (action) await action(); setReport(await onReport(id)) }
     catch (failure) { setError(String(failure)) }
     finally { setBusy(false) }
   }
@@ -41,7 +41,7 @@ export function BatchReports({ batches, onReport, onRetry, onCancel, onExport, o
       <label>Saved batch <select value={id} onChange={(event) => setSelected(event.target.value)} disabled={busy}>
         {batches.map((batch) => <option key={batch.id} value={batch.id}>{new Date(batch.createdAt).toLocaleString()} · {batch.items.length} slides · {batch.id.slice(0, 8)}</option>)}
       </select></label>
-      <button disabled={busy} onClick={() => void run(() => onReport(id))}>Refresh batch report</button>
+      <button disabled={busy} onClick={() => void run()}>Refresh batch report</button>
       {onLoadOlder && <button disabled={busy} onClick={() => void run(onLoadOlder)}>Load older batches</button>}
       <button disabled={busy || !report} onClick={() => onExport(id, 'csv')}>Export batch CSV</button>
       <button disabled={busy || !report} onClick={() => onExport(id, 'json')}>Export batch JSON</button>
