@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 
 export interface BatchItem {
   snapshot: { id: string; displayName: string; sourcePath: string; sourceFingerprint: string; configurationRevision: string; selectedSeries: number; downsample: number; cropX: number; cropY: number; cropWidth: number; cropHeight: number }
@@ -23,17 +23,30 @@ export function BatchReports({ batches, onReport, onRetry, onCancel, onExport, o
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const id = batches.some((batch) => batch.id === selected) ? selected : batches[0]?.id || ''
-  useEffect(() => {
-    let stopped = false
-    setReport(undefined); setError('')
-    if (id) void onReport(id).then((value) => { if (!stopped) setReport(value) }).catch((failure: unknown) => { if (!stopped) setError(String(failure)) })
-    return () => { stopped = true }
+  const request = useRef(0)
+  useLayoutEffect(() => {
+    const current = ++request.current
+    setReport(undefined); setError(''); setBusy(false)
+    if (id) void onReport(id).then((value) => {
+      if (current === request.current) setReport(value)
+    }).catch((failure: unknown) => {
+      if (current === request.current) setError(String(failure))
+    })
+    return () => { request.current++ }
   }, [id, onReport])
   async function run(action?: () => Promise<unknown>) {
+    const current = ++request.current
     setBusy(true); setError('')
-    try { if (action) await action(); setReport(await onReport(id)) }
-    catch (failure) { setError(String(failure)) }
-    finally { setBusy(false) }
+    try {
+      if (action) await action()
+      if (current !== request.current) return
+      const value = await onReport(id)
+      if (current === request.current) setReport(value)
+    } catch (failure) {
+      if (current === request.current) setError(String(failure))
+    } finally {
+      if (current === request.current) setBusy(false)
+    }
   }
   return <section aria-label="Batch reports" className="tool-card">
     <h3>Batch reports</h3>
